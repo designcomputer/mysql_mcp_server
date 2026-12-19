@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- **Tool Name Prefix:** New optional `TOOL_NAME_PREFIX` setting namespaces the tool names (e.g. `prod_execute_sql`) so multiple instances connected to different databases can run in one MCP client without tool-name collisions. The prefix is also applied to tool references in descriptions and in the `explore_database` and `analyze_table` prompts. It is validated at startup (letters, numbers, `_` and `-`, at most 48 characters, so every tool name stays within the 64-character limit some clients enforce), and an invalid value stops the server immediately. Unset, tool names are unchanged. Thanks to @Oscar-Williams (#99, #100).
+
 ## [0.4.5] - 2026-10-28
 
 ### Security
