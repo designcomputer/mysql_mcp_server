@@ -189,3 +189,14 @@ async def test_single_column_results_are_not_quoted(mock_get_config, mock_connec
     _mock_result(mock_connect, ["EXPLAIN"], [(plan,)])
     text = (await call_tool("execute_sql", {"query": "EXPLAIN FORMAT=JSON SELECT 1"}))[0].text
     assert text == "EXPLAIN\n" + plan
+
+@pytest.mark.asyncio
+@patch("mysql_mcp_server.server.connect")
+@patch("mysql_mcp_server.server.get_db_config")
+async def test_describe_is_valid_csv(mock_get_config, mock_connect):
+    """DESCRIBE column types such as decimal(10,2) contain commas."""
+    mock_get_config.return_value = {"database": "test_db"}
+
+    _mock_result(mock_connect, ["Field", "Type", "Default"], [("price", "decimal(10,2)", None)])
+    text = (await call_tool("execute_sql", {"query": "DESCRIBE items"}))[0].text
+    assert text == 'Field,Type,Default\nprice,"decimal(10,2)",NULL'

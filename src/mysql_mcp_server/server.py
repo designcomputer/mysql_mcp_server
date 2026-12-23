@@ -576,11 +576,8 @@ async def run_query(query: str) -> list[TextContent]:
                         elif any(query_upper.startswith(p) for p in ["DESCRIBE ", "DESC ", "SHOW COLUMNS FROM ", "SHOW FIELDS FROM "]):
                             columns = [desc[0] for desc in cursor.description]
                             rows = cursor.fetchall()
-                            results = [",".join(columns)]
-                            for row in rows:
-                                # Convert None values to the string "NULL" for clarity in output.
-                                results.append(",".join(str(v) if v is not None else "NULL" for v in row))
-                            return [TextContent(type="text", text="\n".join(results))]
+                            # Show None values as the string "NULL" for clarity in output.
+                            return [TextContent(type="text", text=format_csv(columns, rows, null="NULL"))]
 
                         # Handling for standard result sets (SELECT, etc.).
                         elif cursor.description is not None:
