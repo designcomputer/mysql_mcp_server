@@ -343,3 +343,41 @@ async def test_list_resources():
         if "Missing required database configuration" in str(e):
             pytest.skip("Database configuration not available")
         raise
+
+def _mock_connect(mock_connect, rows):
+    cursor = MagicMock()
+    cursor.fetchall.return_value = rows
+    cursor.description = [("id",)]
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.cursor.return_value.__enter__.return_value = cursor
+    mock_connect.return_value = conn
+    return cursor
+
+# Names that are legal in MySQL when quoted but not as-is in a URI.
+URI_NAMES = [
+    ("order items", "order%20items"),
+    ("100%", "100%25"),
+    ("a%20b", "a%2520b"),
+    ("a/b", "a%2Fb"),
+    ("a?b", "a%3Fb"),
+    ("a#b", "a%23b"),
+    ("café", "caf%C3%A9"),
+    ("it's \"x\"", "it%27s%20%22x%22"),
+    ("Users_$1", "Users_$1"),
+]
+
+@pytest.mark.asyncio
+@patch("mysql_mcp_server.server.connect")
+@patch("mysql_mcp_server.server.get_db_config")
+async def test_list_resources_encodes_names(mock_get_config, mock_connect):
+    """One unusual name must not break the whole resource list."""
+    _mock_connect(mock_connect, [(name,) for name, _ in URI_NAMES])
+
+    mock_get_config.return_value = {"database": "test_db"}
+    tables = await list_resources()
+    assert [str(r.uri) for r in tables] == [f"mysql://{enc}/data" for _, enc in URI_NAMES]
+
+    mock_get_config.return_value = {}
+    databases = await list_resources()
+    assert [str(r.uri) for r in databases] == [f"mysql://database/{enc}" for _, enc in URI_NAMES]

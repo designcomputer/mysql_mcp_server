@@ -11,6 +11,7 @@ import subprocess
 import traceback
 from contextlib import contextmanager
 from typing import List, Optional, Tuple, Any
+from urllib.parse import quote
 
 import anyio
 from mysql.connector import connect, Error
@@ -257,7 +258,7 @@ async def list_resources() -> list[Resource]:
                             databases = cursor.fetchall()
                             return [
                                 Resource(
-                                    uri=f"mysql://database/{db[0]}",
+                                    uri=f"mysql://database/{quote(db[0], safe='$')}",
                                     name=f"database_{db[0]}",
                                     mimeType="text/plain",
                                     description=f"MySQL database: {db[0]}"
@@ -272,7 +273,7 @@ async def list_resources() -> list[Resource]:
                             for table in tables:
                                 resources.append(
                                     Resource(
-                                        uri=f"mysql://{table[0]}/data",
+                                        uri=f"mysql://{quote(table[0], safe='$')}/data",
                                         name=f"table_{table[0]}",
                                         mimeType="text/plain",
                                         description=f"Data in table: {table[0]}"
