@@ -23,6 +23,14 @@ A Model Context Protocol (MCP) implementation that enables secure interaction wi
 - Comprehensive logging
 
 ## Installation
+### Recommended: create a read-only user
+```sql
+CREATE USER 'mcp_user'@'localhost' IDENTIFIED BY 'your_password';
+GRANT SELECT ON your_database.* TO 'mcp_user'@'localhost';
+```
+
+Use this account for `MYSQL_USER` and `MYSQL_PASSWORD`. Only grant `INSERT`, `UPDATE` or `DELETE` if you want the AI to modify data. See [SECURITY.md](SECURITY.md) for details.
+
 ### Manual Installation
 ```bash
 pip install mysql-mcp-server
