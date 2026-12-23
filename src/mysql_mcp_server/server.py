@@ -1,4 +1,6 @@
 import asyncio
+import csv
+import io
 import logging
 import os
 import sys
@@ -224,6 +226,16 @@ def get_db_config(host=None, port=None):
 
     return config
 
+def format_csv(columns, rows, null="") -> str:
+    """Formats a result set as CSV text, quoting only the values that need it."""
+    table = [[null if v is None else str(v) for v in row] for row in [columns, *rows]]
+    if len(columns) == 1:
+        # Nothing to separate; keeps output such as EXPLAIN FORMAT=JSON readable.
+        return "\n".join(row[0] for row in table)
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(table)
+    return out.getvalue()[:-1]
+
 # Create the MCP Server instance.
 app = Server("mysql_mcp_server")
 
@@ -320,9 +332,7 @@ async def read_resource(uri: AnyUrl) -> str:
                         cursor.execute(f"SELECT * FROM `{table}` LIMIT 100")
                         columns = [desc[0] for desc in cursor.description]
                         rows = cursor.fetchall()
-                        # Format output as simple CSV-like text.
-                        result = [",".join("" if v is None else str(v) for v in row) for row in rows]
-                        return "\n".join([",".join(columns)] + result)
+                        return format_csv(columns, rows)
             except Error as e:
                 error_msg = getattr(e, 'msg', None) or str(e) or 'Unknown MySQL error'
                 raise RuntimeError(f"Database error: {error_msg}")
@@ -578,9 +588,7 @@ async def run_query(query: str) -> list[TextContent]:
                             rows = cursor.fetchall()
                             if not rows:
                                 return [TextContent(type="text", text="Query executed successfully. No results returned.")]
-                            # Format rows as CSV-like text.
-                            result = [",".join("" if v is None else str(v) for v in row) for row in rows]
-                            return [TextContent(type="text", text="\n".join([",".join(columns)] + result))]
+                            return [TextContent(type="text", text=format_csv(columns, rows))]
 
                         # Handling for Data Manipulation Language (DML) queries like INSERT, UPDATE, DELETE.
                         else:

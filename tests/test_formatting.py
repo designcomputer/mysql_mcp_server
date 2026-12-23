@@ -1,7 +1,12 @@
+import csv
+import io
+from datetime import date
+from decimal import Decimal
 import pytest
 from unittest.mock import MagicMock, patch
-from mysql_mcp_server.server import call_tool
+from mysql_mcp_server.server import call_tool, read_resource
 from mcp.types import TextContent
+from pydantic import AnyUrl
 
 @pytest.mark.asyncio
 @patch("mysql_mcp_server.server.connect")
@@ -129,3 +134,58 @@ async def test_list_resources_multi_db_safe(mock_get_config, mock_connect):
     assert resources[0].name == "database_db1"
     assert resources[1].name == "database_db2"
     assert str(resources[0].uri) == "mysql://database/db1"
+
+def _mock_result(mock_connect, columns, rows):
+    cursor = MagicMock()
+    cursor.description = [(column,) for column in columns]
+    cursor.fetchall.return_value = rows
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.cursor.return_value.__enter__.return_value = cursor
+    mock_connect.return_value = conn
+
+AWKWARD_ROW = (1, "Smith, John", "line1\nline2", 'say "hi"', None, "")
+
+@pytest.mark.asyncio
+@patch("mysql_mcp_server.server.connect")
+@patch("mysql_mcp_server.server.get_db_config")
+async def test_results_are_valid_csv(mock_get_config, mock_connect):
+    """Commas, quotes and line breaks stay inside their own field."""
+    mock_get_config.return_value = {"database": "test_db"}
+    columns = ["id", "name", "note", "quote", "CONCAT(a, b)", "empty"]
+    _mock_result(mock_connect, columns, [AWKWARD_ROW])
+
+    tool = (await call_tool("execute_sql", {"query": "SELECT * FROM users"}))[0].text
+    resource = await read_resource(AnyUrl("mysql://users/data"))
+
+    for text in (tool, resource):
+        assert list(csv.reader(io.StringIO(text, newline=""))) == [
+            columns,
+            ["1", "Smith, John", "line1\nline2", 'say "hi"', "", ""],
+        ]
+
+@pytest.mark.asyncio
+@patch("mysql_mcp_server.server.connect")
+@patch("mysql_mcp_server.server.get_db_config")
+async def test_plain_values_are_not_quoted(mock_get_config, mock_connect):
+    """Ordinary values, including a lone NULL or empty string, look as they are."""
+    mock_get_config.return_value = {"database": "test_db"}
+    row = (7, "two words", None, Decimal("1.50"), date(2026, 1, 2), b"ab", 0.1)
+    _mock_result(mock_connect, ["a", "b", "c", "d", "e", "f", "g"], [row])
+    text = (await call_tool("execute_sql", {"query": "SELECT 1"}))[0].text
+    assert text == "a,b,c,d,e,f,g\n7,two words,,1.50,2026-01-02,b'ab',0.1"
+
+    _mock_result(mock_connect, ["a"], [(None,), ("",), ("x",)])
+    text = (await call_tool("execute_sql", {"query": "SELECT a FROM t"}))[0].text
+    assert text == "a\n\n\nx"
+
+@pytest.mark.asyncio
+@patch("mysql_mcp_server.server.connect")
+@patch("mysql_mcp_server.server.get_db_config")
+async def test_single_column_results_are_not_quoted(mock_get_config, mock_connect):
+    """EXPLAIN FORMAT=JSON stays readable JSON."""
+    mock_get_config.return_value = {"database": "test_db"}
+    plan = '{\n  "query_block": {"select_id": 1}\n}'
+    _mock_result(mock_connect, ["EXPLAIN"], [(plan,)])
+    text = (await call_tool("execute_sql", {"query": "EXPLAIN FORMAT=JSON SELECT 1"}))[0].text
+    assert text == "EXPLAIN\n" + plan
