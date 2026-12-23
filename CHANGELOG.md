@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **MCPB Bundle:** Removed `mysql-mcp-server.mcpb`, which was built for the Smithery listing (dropped in 0.4.5) and hadn't been updated since 0.3.1. Install with `uvx mysql_mcp_server` instead.
 
+### Fixed
+- **CSV Output:** Values containing commas, quotes or line breaks are now quoted in query results, table resources and `DESCRIBE` output with more than one column, so they no longer split into extra fields or rows. Single-column results are unchanged.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
