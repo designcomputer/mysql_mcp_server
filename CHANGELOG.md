@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **MCPB Bundle:** Removed `mysql-mcp-server.mcpb`, which was built for the Smithery listing (dropped in 0.4.5) and hadn't been updated since 0.3.1. Install with `uvx mysql_mcp_server` instead.
 
+### Fixed
+- **Resource URIs:** Table and database names are now percent-encoded in resource URIs. Previously one table with a space in its name made `list_resources` fail, so no tables were listed.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
