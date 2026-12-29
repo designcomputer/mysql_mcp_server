@@ -440,7 +440,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             query = arguments.get("query")
             if not query:
                 raise ValueError("Query is required")
-            if ";" in query.strip().rstrip(";"):
+            if has_multiple_statements(query):
                 return [TextContent(type="text", text=(
                     "Only single statements are supported. "
                     "Instead of USE statements, use fully qualified names: database.table"
@@ -549,6 +549,24 @@ async def get_prompt(name: str, arguments: dict | None) -> GetPromptResult:
         )
     else:
         raise ValueError(f"Unknown prompt: {name}")
+
+# Quoted strings, quoted identifiers and comments, where ";" is not a separator.
+_QUOTED_OR_COMMENT = re.compile(
+    r"""'[^']*'|"[^"]*"|`[^`]*`|/\*.*?\*/|\#[^\n]*|--(?=[\x00-\x20]|\Z)[^\n]*""",
+    re.DOTALL,
+)
+
+
+def has_multiple_statements(query: str) -> bool:
+    """
+    Whether the query contains a ";" that separates statements.
+    Backslashes and /*! */ or /*+ */ comments are read differently depending on the
+    SQL mode and server version, so with those any inner ";" counts as a separator.
+    """
+    if not re.search(r"\\|/\*[!+M]", query):
+        query = _QUOTED_OR_COMMENT.sub("x", query)
+    return ";" in query.strip().rstrip(";")
+
 
 async def run_query(query: str) -> list[TextContent]:
     """

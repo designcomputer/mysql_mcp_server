@@ -290,6 +290,55 @@ async def test_execute_sql_multi_statement():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("query", [
+    "INSERT INTO notes VALUES (1, 'first; second')",
+    "INSERT INTO notes VALUES (1, 'it''s; fine');",
+    'SELECT "a;b" AS v',
+    "SELECT `a;b` FROM notes",
+    "SELECT id FROM notes -- newest; first",
+    "SELECT id FROM notes # newest; first",
+    "SELECT id /* a; b\n c; d */ FROM notes",
+])
+async def test_execute_sql_semicolon_in_literal_or_comment(monkeypatch, query):
+    """A semicolon inside a string, quoted identifier or comment does not end the statement."""
+    executed = []
+
+    async def fake_run_query(q):
+        executed.append(q)
+        return []
+
+    monkeypatch.setattr(server, "run_query", fake_run_query)
+    await call_tool("execute_sql", {"query": query})
+    assert executed == [query]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", [
+    "SELECT 'a'; DROP TABLE notes",
+    "SELECT 'a;b'; DROP TABLE notes",
+    "SELECT 1 -- '\n; DROP TABLE notes -- '",
+    "SELECT 1 # '\n; DROP TABLE notes # '",
+    "SELECT 1 /* ' */; DROP TABLE notes -- '",
+    "SELECT 1--'; DROP TABLE notes",
+    "SELECT 'unterminated; DROP TABLE notes",
+    # Read differently depending on NO_BACKSLASH_ESCAPES or the server version.
+    "SELECT 'a\\'; DROP TABLE notes -- '",
+    "SELECT 'a\\'b'; DROP TABLE notes -- '",
+    "SELECT 1 /*!99999 ' */; DROP TABLE notes -- '",
+    "SELECT 1 /*M!999999 ' */; DROP TABLE notes -- '",
+    "SELECT /*+ ' */ 1; DROP TABLE notes -- '",
+])
+async def test_execute_sql_rejects_hidden_second_statement(monkeypatch, query):
+    """Quotes and comments cannot be used to hide a second statement."""
+    async def fail_run_query(q):
+        raise AssertionError(f"query was executed: {q}")
+
+    monkeypatch.setattr(server, "run_query", fail_run_query)
+    response = await call_tool("execute_sql", {"query": query})
+    assert "single statements" in response[0].text
+
+
+@pytest.mark.asyncio
 async def test_get_schema_info_cross_database(monkeypatch):
     """get_schema_info with database.table uses explicit TABLE_SCHEMA filter."""
     monkeypatch.setenv("MYSQL_USER", "u")
